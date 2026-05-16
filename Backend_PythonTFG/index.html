@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetGuard - Panel de Control</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        /* Variables CSS para facilitar el cambio a Modo Oscuro */
+        :root {
+            --primary: #0984e3; --primary-dark: #076ab8; 
+            --bg: #f5f6fa; --surface: #ffffff; 
+            --text: #2d3436; --text-light: #636e72;
+            --success: #00b894; --danger: #d63031; 
+            --border: #dfe6e9; --shadow: rgba(0,0,0,0.03);
+            --card-hover: rgba(0,0,0,0.08);
+        }
+
+        /* PALETA MODO OSCURO (Se activa por JS) */
+        body.dark-mode {
+            --bg: #1e272e; --surface: #2d3436; 
+            --text: #f5f6fa; --text-light: #b2bec3;
+            --border: #485460; --shadow: rgba(0,0,0,0.3);
+            --card-hover: rgba(0,0,0,0.4);
+        }
+
+        body { font-family: 'Inter', sans-serif; background: var(--bg); margin: 0; color: var(--text); height: 100vh; display: flex; overflow: hidden; transition: background 0.3s, color 0.3s; }
+
+        /* --- LOGIN --- */
+        #login-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(135deg, #8ea5eb 0%, #4834d4 100%); display: flex; justify-content: center; align-items: center; z-index: 1000; transition: opacity 0.5s; }
+        .login-box { background: rgba(255, 255, 255, 0.95); padding: 50px 40px; border-radius: 24px; box-shadow: 0 30px 60px rgba(0,0,0,0.3); text-align: center; width: 350px; }
+        .login-box h1 { color: #0984e3; margin: 0 0 10px; font-size: 2.2em; }
+        .login-input { width: 100%; padding: 14px; margin-bottom: 15px; border: 2px solid #dfe6e9; border-radius: 12px; box-sizing: border-box; font-size: 1em; }
+        .btn-login { width: 100%; background: #0984e3; color: white; border: none; padding: 15px; border-radius: 12px; font-weight: 700; font-size: 1.05em; cursor: pointer; transition: 0.3s; }
+        .btn-login:hover { background: #076ab8; }
+        .error-msg { color: #d63031; font-size: 0.9em; margin-top: 15px; display: none; }
+
+        /* --- SIDEBAR --- */
+        #app-container { display: none; width: 100%; height: 100%; }
+        .sidebar { width: 260px; background: var(--surface); border-right: 1px solid var(--border); padding: 30px 20px; display: flex; flex-direction: column; transition: 0.3s; }
+        .brand { font-size: 1.8em; font-weight: 700; color: var(--primary); margin-bottom: 40px; display: flex; align-items: center; gap: 10px; }
+        .nav-item { padding: 15px 20px; margin-bottom: 10px; border-radius: 12px; cursor: pointer; font-weight: 600; color: var(--text-light); transition: 0.2s; display: flex; align-items: center; gap: 15px; }
+        .nav-item:hover { background: var(--bg); color: var(--primary); }
+        .nav-item.active { background: var(--primary); color: white; }
+
+        /* --- CONTENIDO --- */
+        .main-content { flex: 1; padding: 40px; overflow-y: auto; display: flex; justify-content: center; }
+        .content-wrapper { width: 100%; max-width: 1050px; perspective: 1000px; /* Necesario para animaciones 3D */ }
+        .view-section { display: none; animation: fadeIn 0.4s ease-out forwards; }
+        .view-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .page-header { margin-bottom: 30px; display: flex; justify-content: space-between; align-items: center; }
+        .page-header h2 { margin: 0; font-size: 2em; color: var(--text); }
+        .card { background: var(--surface); border-radius: 16px; padding: 30px; border: 1px solid var(--border); box-shadow: 0 4px 20px var(--shadow); margin-bottom: 25px; transition: 0.3s; }
+        
+        /* Efecto 3D en las tarjetas grandes al pasar el ratón */
+        .card:hover { transform: translateY(-5px) rotateX(2deg); box-shadow: 0 15px 30px var(--card-hover); }
+
+        /* --- DASHBOARD --- */
+        .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        
+        /* Clases para Arrastrar y Soltar (Drag & Drop) */
+        .stat-card { background: var(--bg); padding: 25px; border-radius: 16px; border: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; cursor: grab; transition: transform 0.2s, box-shadow 0.2s; }
+        .stat-card:active { cursor: grabbing; transform: scale(0.95); }
+        .stat-card.dragging { opacity: 0.4; border: 2px dashed var(--primary); }
+        .stat-card.over { border: 2px solid var(--primary); transform: scale(1.05); }
+
+        .stat-card h4 { margin: 0 0 10px 0; color: var(--text-light); font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.5px; pointer-events: none;}
+        .stat-card .value { font-size: 2.2em; font-weight: 700; color: var(--text); pointer-events: none;}
+        .chart-container { position: relative; height: 250px; width: 100%; display: flex; justify-content: center; align-items: center; margin-top: 20px; }
+
+        /* --- DISPOSITIVOS --- */
+        .tabs { display: flex; gap: 10px; margin-bottom: 25px; border-bottom: 2px solid var(--border); padding-bottom: 10px; }
+        .tab-btn { background: none; border: none; padding: 10px 20px; font-weight: 600; color: var(--text-light); cursor: pointer; border-radius: 8px; transition: 0.2s; }
+        .tab-btn:hover { background: var(--bg); }
+        .tab-btn.active { background: var(--text); color: var(--surface); }
+
+        .device-card { display: flex; align-items: center; justify-content: space-between; padding: 20px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 15px; transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); background: var(--surface);}
+        /* Efecto 3D en la lista de dispositivos */
+        .device-card:hover { transform: scale(1.02) translateZ(10px); box-shadow: 0 10px 20px var(--card-hover); border-color: var(--primary); }
+        
+        .device-card.blocked { background: rgba(214, 48, 49, 0.1); border-color: rgba(214, 48, 49, 0.3); }
+        .dev-info { display: flex; align-items: center; gap: 15px; width: 40%; }
+        .dev-icon { font-size: 2em; background: var(--bg); width: 55px; height: 55px; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
+        .dev-text h4 { margin: 0 0 5px 0; font-size: 1.1em; color: var(--text); }
+        .dev-text p { margin: 0; font-size: 0.85em; color: var(--text-light); }
+        .dev-ip { width: 30%; font-family: monospace; color: var(--text-light); font-size: 0.95em; }
+        
+        .switch { position: relative; display: inline-block; width: 54px; height: 30px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--danger); transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 22px; width: 22px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        input:checked + .slider { background-color: var(--success); }
+        input:checked + .slider:before { transform: translateX(24px); }
+
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div class="login-box">
+            <h1>🛡️ NetGuard</h1>
+            <p style="color: #636e72; margin-bottom: 25px;">Acceso de Administrador</p>
+            <input type="text" id="username" class="login-input" placeholder="Usuario" value="admin">
+            <input type="password" id="password" class="login-input" placeholder="Contraseña">
+            <button class="btn-login" onclick="iniciarSesion()">Entrar al Panel</button>
+            <div id="login-error" class="error-msg">⚠️ Credenciales incorrectas</div>
+        </div>
+    </div>
+
+    <div id="app-container">
+        <nav class="sidebar">
+            <div class="brand">🛡️ NetGuard</div>
+            <div class="nav-item active" onclick="cambiarVista('dashboard', this)">📊 Dashboard</div>
+            <div class="nav-item" onclick="cambiarVista('dispositivos', this)">💻 Dispositivos</div>
+            <div class="nav-item" onclick="cambiarVista('sostenibilidad', this)">🌍 Sostenibilidad</div>
+            
+            <div style="margin-top: auto;">
+                <div class="nav-item" id="btn-theme" onclick="toggleTema()" style="margin-bottom: 20px;">🌙 Modo Oscuro</div>
+                <div class="nav-item" onclick="location.reload()" style="color: var(--danger);">🚪 Cerrar Sesión</div>
+            </div>
+        </nav>
+
+        <main class="main-content">
+            <div class="content-wrapper">
+                
+                <section id="view-dashboard" class="view-section active">
+                    <div class="page-header"><h2>Estado General de la Red</h2></div>
+                    <div class="dashboard-grid">
+                        <div class="card" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                            <h3 style="margin-top: 0; color: var(--text-light); font-size: 1.1em;">Índice de Sostenibilidad Global</h3>
+                            <div class="chart-container"><canvas id="donutChart"></canvas></div>
+                        </div>
+                        
+                        <div class="stats-grid" id="drag-container">
+                            <div class="stat-card" draggable="true"><h4>Conectados</h4><div class="value" id="dash-total">0</div></div>
+                            <div class="stat-card" draggable="true"><h4>Estado Red</h4><div class="value" style="color: var(--success); font-size: 1.8em;">SEGURO</div></div>
+                            <div class="stat-card" draggable="true"><h4>Consumo Activo</h4><div class="value" id="dash-watts" style="color: #e67e22;">0 W</div></div>
+                            <div class="stat-card" draggable="true"><h4>Ahorro CO2</h4><div class="value" id="dash-co2" style="color: var(--success);">0 kg</div></div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="view-dispositivos" class="view-section">
+                    <div class="page-header">
+                        <h2>Control de Dispositivos</h2>
+                        <button id="btn-escanear" class="btn-login" style="width: auto; padding: 10px 24px;" onclick="forzarEscaneo()">🔄 Escanear Red</button>
+                    </div>
+                    <div class="card">
+                        <div class="tabs">
+                            <button class="tab-btn active" onclick="filtrarDispositivos('TODOS', this)">TODOS</button>
+                            <button class="tab-btn" onclick="filtrarDispositivos('MÓVILES', this)">MÓVILES</button>
+                            <button class="tab-btn" onclick="filtrarDispositivos('PC/PORTÁTILES', this)">PC/PORTÁTILES</button>
+                            <button class="tab-btn" onclick="filtrarDispositivos('BLOQUEADOS', this)">BLOQUEADOS 🔒</button>
+                        </div>
+                        <div id="lista-dispositivos"></div>
+                    </div>
+                </section>
+
+                <section id="view-sostenibilidad" class="view-section">
+                    <div class="page-header"><h2>Panel de Sostenibilidad</h2></div>
+                    <div class="card">
+                        <h3 style="margin-top: 0; color: var(--text-light);">Consumo Energético Semanal</h3>
+                        <div style="height: 350px; width: 100%;"><canvas id="barChart"></canvas></div>
+                    </div>
+                    <div class="card" style="background: rgba(0, 184, 148, 0.1); border-color: var(--success);">
+                        <h3 style="margin-top: 0; color: var(--success);">💡 Recomendaciones de Ahorro</h3>
+                        <p id="sost-consejo" style="font-weight: 600; font-size: 1.1em; color: var(--text);">Analizando la red...</p>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8000/api";
+        let todosLosDispositivos = [];
+        let donutChartInst = null;
+        let barChartInst = null;
+
+        // --- SISTEMA DE MODO OSCURO ---
+        function toggleTema() {
+            document.body.classList.toggle('dark-mode');
+            const btn = document.getElementById('btn-theme');
+            if (document.body.classList.contains('dark-mode')) {
+                btn.innerText = "☀️ Modo Claro";
+            } else {
+                btn.innerText = "🌙 Modo Oscuro";
+            }
+            // Actualizar colores de los gráficos
+            if(donutChartInst) { donutChartInst.update(); barChartInst.update(); }
+        }
+
+        // --- SISTEMA DE ARRASTRAR Y SOLTAR (DRAG & DROP) ---
+        let dragSrcEl = null;
+
+        function handleDragStart(e) {
+            this.style.opacity = '0.4';
+            dragSrcEl = this;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/html', this.innerHTML);
+            this.classList.add('dragging');
+        }
+
+        function handleDragOver(e) { if (e.preventDefault) { e.preventDefault(); } e.dataTransfer.dropEffect = 'move'; return false; }
+        function handleDragEnter(e) { this.classList.add('over'); }
+        function handleDragLeave(e) { this.classList.remove('over'); }
+        function handleDragEnd(e) { this.style.opacity = '1'; this.classList.remove('dragging'); document.querySelectorAll('.stat-card').forEach(col => col.classList.remove('over')); }
+
+        function handleDrop(e) {
+            if (e.stopPropagation) { e.stopPropagation(); }
+            if (dragSrcEl != this) {
+                // Intercambiar HTML entre las dos tarjetas
+                dragSrcEl.innerHTML = this.innerHTML;
+                this.innerHTML = e.dataTransfer.getData('text/html');
+            }
+            return false;
+        }
+
+        function initDragAndDrop() {
+            let cols = document.querySelectorAll('.stat-card');
+            cols.forEach(function(col) {
+                col.addEventListener('dragstart', handleDragStart, false);
+                col.addEventListener('dragenter', handleDragEnter, false);
+                col.addEventListener('dragover', handleDragOver, false);
+                col.addEventListener('dragleave', handleDragLeave, false);
+                col.addEventListener('drop', handleDrop, false);
+                col.addEventListener('dragend', handleDragEnd, false);
+            });
+        }
+
+        // --- PLUGIN DEL DONUT EN EL CENTRO ---
+        const centerTextPlugin = {
+            id: 'centerText',
+            beforeDraw: function(chart) {
+                if (chart.config.type === 'doughnut') {
+                    let width = chart.width, height = chart.height, ctx = chart.ctx;
+                    ctx.restore();
+                    let fontSize = (height / 110).toFixed(2);
+                    ctx.font = "bold " + fontSize + "em Inter";
+                    ctx.textBaseline = "middle";
+                    // Color de texto dinámico para Modo Oscuro
+                    ctx.fillStyle = document.body.classList.contains('dark-mode') ? "#f5f6fa" : "#2d3436";
+                    let text = Math.round(chart.data.datasets[0].data[0]) + "%", textX = Math.round((width - ctx.measureText(text).width) / 2), textY = height / 2;
+                    ctx.fillText(text, textX, textY);
+                    ctx.save();
+                }
+            }
+        };
+        Chart.register(centerTextPlugin);
+
+        // --- LOGIN Y NAVEGACIÓN ---
+        async function iniciarSesion() {
+            const user = document.getElementById('username').value;
+            const pass = document.getElementById('password').value;
+            try {
+                const res = await fetch(`${API_BASE}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) });
+                if (res.ok) {
+                    document.getElementById('login-screen').style.opacity = '0';
+                    setTimeout(() => {
+                        document.getElementById('login-screen').style.display = 'none';
+                        document.getElementById('app-container').style.display = 'flex';
+                        inicializarGraficos(); cargarDatos(); initDragAndDrop();
+                    }, 500);
+                } else { document.getElementById('login-error').style.display = 'block'; }
+            } catch (e) { document.getElementById('login-error').innerText = "Error de red"; document.getElementById('login-error').style.display = 'block'; }
+        }
+
+        function cambiarVista(vistaId, elementoRef) {
+            document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById('view-' + vistaId).classList.add('active');
+            elementoRef.classList.add('active');
+        }
+
+        // --- CARGA DE DATOS Y ESCÁNER REAL ---
+        async function cargarDatos() {
+            try {
+                const resDisp = await fetch(`${API_BASE}/dispositivos`);
+                todosLosDispositivos = await resDisp.json();
+                
+                // Actualizamos los valores buscando por ID aunque se hayan arrastrado
+                const elTotal = document.getElementById('dash-total'); if(elTotal) elTotal.innerText = todosLosDispositivos.length;
+                
+                filtrarDispositivos('TODOS', document.querySelector('.tab-btn.active'));
+
+                const resSost = await fetch(`${API_BASE}/sostenibilidad`);
+                const datosSost = await resSost.json();
+                
+                const elWatts = document.getElementById('dash-watts'); if(elWatts) elWatts.innerText = datosSost.consumo_w + " W";
+                const elCo2 = document.getElementById('dash-co2'); if(elCo2) elCo2.innerText = datosSost.ahorro_co2 + " kg";
+                document.getElementById('sost-consejo').innerText = "👉 " + datosSost.consejo;
+                
+                actualizarGraficos(datosSost.consumo_w);
+            } catch (error) { console.error(error); }
+        }
+
+        async function forzarEscaneo() {
+            const btn = document.getElementById('btn-escanear');
+            btn.innerText = "⏳ Ejecutando escáner en Python...";
+            btn.style.opacity = "0.7";
+            btn.disabled = true;
+            
+            try {
+                // LLAMADA AL BACKEND REAL
+                await fetch(`${API_BASE}/red/escanear`, { method: 'POST' });
+            } catch (error) { console.error("Error al escanear la red:", error); }
+
+            await cargarDatos(); // Refrescamos la lista
+            
+            btn.innerText = "🔄 Escanear Red";
+            btn.style.opacity = "1";
+            btn.disabled = false;
+        }
+
+        // --- RENDERIZADO VISUAL ---
+        function obtenerDatosVisuales(fabricante, ip) {
+            let i = { icono: "🔌", cat: "OTROS" };
+            if (!fabricante || fabricante === "null") return i;
+            let f = fabricante.toLowerCase();
+            if (ip === "192.168.1.1" || f.includes("arcadyan") || f.includes("tp-link")) { i.icono = "🌐"; i.cat = "OTROS"; }
+            else if (f.includes("apple") || f.includes("samsung") || f.includes("xiaomi")) { i.icono = "📱"; i.cat = "MÓVILES"; }
+            else if (f.includes("giga-byte") || f.includes("intel") || f.includes("hp")) { i.icono = "💻"; i.cat = "PC/PORTÁTILES"; }
+            else if (f.includes("lg") || f.includes("sony")) { i.icono = "📺"; i.cat = "OTROS"; }
+            return i;
+        }
+
+        function filtrarDispositivos(categoria, btnElement) {
+            if(btnElement) { document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active')); btnElement.classList.add('active'); }
+            const contenedor = document.getElementById("lista-dispositivos");
+            contenedor.innerHTML = "";
+
+            let filtrados = todosLosDispositivos.filter(dev => {
+                const visual = obtenerDatosVisuales(dev.fabricante, dev.ip_actual);
+                if (categoria === 'TODOS') return true;
+                if (categoria === 'BLOQUEADOS') return dev.estado_bloqueo === 1;
+                return visual.cat === categoria;
+            });
+
+            if(filtrados.length === 0) { contenedor.innerHTML = `<p style="text-align:center; color:gray; padding: 20px;">No hay dispositivos en esta categoría.</p>`; return; }
+
+            filtrados.forEach(dev => {
+                const bloqueado = dev.estado_bloqueo === 1;
+                const visual = obtenerDatosVisuales(dev.fabricante, dev.ip_actual);
+                const nombreFab = (dev.fabricante && dev.fabricante !== "null") ? dev.fabricante : "Fabricante Desconocido";
+                const isChecked = !bloqueado ? "checked" : "";
+                const claseLocker = bloqueado ? "blocked" : "";
+                const textoEstado = bloqueado ? `<span style="color:var(--danger)">🔴 Acceso Bloqueado</span>` : `<span style="color:var(--success)">🟢 En Línea</span>`;
+
+                contenedor.innerHTML += `
+                    <div class="device-card ${claseLocker}">
+                        <div class="dev-info">
+                            <div class="dev-icon">${visual.icono}</div>
+                            <div class="dev-text"><h4>${dev.alias_dispositivo}</h4><p>${nombreFab}</p></div>
+                        </div>
+                        <div class="dev-ip">IP: <strong>${dev.ip_actual}</strong><br><span style="font-size:0.85em; opacity:0.8">MAC: ${dev.mac_address}</span></div>
+                        <div style="width: 20%; font-size: 0.9em; font-weight: 700;">${textoEstado}</div>
+                        <div>
+                            <label class="switch">
+                                <input type="checkbox" ${isChecked} onchange="cambiarEstado('${dev.mac_address}', this.checked)">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function cambiarEstado(mac, isChecked) {
+            const accion = isChecked ? 'desbloquear' : 'bloquear';
+            await fetch(`${API_BASE}/dispositivos/${mac}/${accion}`, { method: 'POST' });
+            cargarDatos();
+        }
+
+        function inicializarGraficos() {
+            const ctxDonut = document.getElementById('donutChart').getContext('2d');
+            donutChartInst = new Chart(ctxDonut, {
+                type: 'doughnut',
+                data: { labels: ['Eficiencia', 'Mejora'], datasets: [{ data: [85, 15], backgroundColor: ['#00b894', '#bdc3c7'], borderWidth: 0, cutout: '75%' }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } } }
+            });
+
+            const ctxBar = document.getElementById('barChart').getContext('2d');
+            barChartInst = new Chart(ctxBar, {
+                type: 'bar',
+                data: {
+                    labels: ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'HOY'],
+                    datasets: [{ label: 'Vatios (W)', data: [160, 170, 163, 180, 170, 118, 0], backgroundColor: ['#55efc4', '#74b9ff', '#55efc4', '#74b9ff', '#55efc4', '#74b9ff', '#00b894'], borderRadius: 6 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } }, x: { grid: { display: false } } }, plugins: { legend: { display: false } } }
+            });
+        }
+
+        function actualizarGraficos(vatiosActuales) {
+            let score = Math.max(0, 100 - (vatiosActuales / 3)); 
+            donutChartInst.data.datasets[0].data = [score, 100 - score];
+            donutChartInst.update();
+            barChartInst.data.datasets[0].data[6] = vatiosActuales;
+            barChartInst.update();
+        }
+    </script>
+</body>
+</html>
